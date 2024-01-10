@@ -1,0 +1,276 @@
+generator client {
+  provider = "prisma-client-js"
+}
+
+datasource db {
+  provider = "postgresql"
+  url      = env("DATABASE_URL")
+}
+
+// Multi-tenant model
+model Tenant {
+  id        String   @id @default(uuid())
+  name      String
+  domain    String   @unique
+  plan      String   @default("free") // free, pro, enterprise
+  isActive  Boolean  @default(true)
+  createdAt DateTime @default(now())
+  updatedAt DateTime @updatedAt
+
+  users          User[]
+  contacts       Contact[]
+  companies      Company[]
+  deals          Deal[]
+  tasks          Task[]
+  customFields   CustomField[]
+  workflows      Workflow[]
+  roles          Role[]
+  activityLogs   ActivityLog[]
+  dashboards     Dashboard[]
+
+  @@index([domain])
+}
+
+// RBAC - Roles
+model Role {
+  id          String   @id @default(uuid())
+  tenantId    String
+  name        String
+  description String?
+  permissions Json     // Array of permission strings
+  isSystem    Boolean  @default(false) // System roles cannot be deleted
+  createdAt   DateTime @default(now())
+  updatedAt   DateTime @updatedAt
+
+  tenant Tenant @relation(fields: [tenantId], references: [id], onDelete: Cascade)
+  users  User[]
+
+  @@unique([tenantId, name])
+  @@index([tenantId])
+}
+
+// Users
+model User {
+  id           String   @id @default(uuid())
+  tenantId     String
+  email        String
+  password     String
+  firstName    String
+  lastName     String
+  roleId       String
+  avatar       String?
+  isActive     Boolean  @default(true)
+  lastLoginAt  DateTime?
+  createdAt    DateTime @default(now())
+  updatedAt    DateTime @updatedAt
+
+  tenant            Tenant         @relation(fields: [tenantId], references: [id], onDelete: Cascade)
+  role              Role           @relation(fields: [roleId], references: [id])
+  assignedTasks     Task[]         @relation("AssignedTasks")
+  createdTasks      Task[]         @relation("CreatedTasks")
+  assignedDeals     Deal[]
+  activityLogs      ActivityLog[]
+  createdWorkflows  Workflow[]
+
+  @@unique([tenantId, email])
+  @@index([tenantId])
+  @@index([email])
+}
+
+// Companies
+model Company {
+  id          String   @id @default(uuid())
+  tenantId    String
+  name        String
+  website     String?
+  industry    String?
+  size        String?  // small, medium, large, enterprise
+  phone       String?
+  address     String?
+  city        String?
+  state       String?
+  country     String?
+  zipCode     String?
+  customData  Json?    // Custom fields data
+  createdAt   DateTime @default(now())
+  updatedAt   DateTime @updatedAt
+
+  tenant   Tenant    @relation(fields: [tenantId], references: [id], onDelete: Cascade)
+  contacts Contact[]
+  deals    Deal[]
+
+  @@index([tenantId])
+  @@index([name])
+}
+
+// Contacts
+model Contact {
+  id          String   @id @default(uuid())
+  tenantId    String
+  companyId   String?
+  firstName   String
+  lastName    String
+  email       String?
+  phone       String?
+  mobile      String?
+  title       String?  // Job title
+  department  String?
+  address     String?
+  city        String?
+  state       String?
+  country     String?
+  zipCode     String?
+  tags        String[] // Array of tags
+  customData  Json?    // Custom fields data
+  createdAt   DateTime @default(now())
+  updatedAt   DateTime @updatedAt
+
+  tenant   Tenant   @relation(fields: [tenantId], references: [id], onDelete: Cascade)
+  company  Company? @relation(fields: [companyId], references: [id], onDelete: SetNull)
+  deals    Deal[]
+
+  @@index([tenantId])
+  @@index([email])
+  @@index([companyId])
+}
+
+// Deals
+model Deal {
+  id            String   @id @default(uuid())
+  tenantId      String
+  contactId     String?
+  companyId     String?
+  assignedToId  String?
+  title         String
+  description   String?
+  value         Float    @default(0)
+  currency      String   @default("USD")
+  stage         String   // lead, qualified, proposal, negotiation, won, lost
+  probability   Int      @default(0) // 0-100
+  expectedCloseDate DateTime?
+  actualCloseDate   DateTime?
+  lostReason    String?
+  tags          String[]
+  customData    Json?    // Custom fields data
+  createdAt     DateTime @default(now())
+  updatedAt     DateTime @updatedAt
+
+  tenant     Tenant   @relation(fields: [tenantId], references: [id], onDelete: Cascade)
+  contact    Contact? @relation(fields: [contactId], references: [id], onDelete: SetNull)
+  company    Company? @relation(fields: [companyId], references: [id], onDelete: SetNull)
+  assignedTo User?    @relation(fields: [assignedToId], references: [id], onDelete: SetNull)
+  tasks      Task[]
+
+  @@index([tenantId])
+  @@index([stage])
+  @@index([assignedToId])
+}
+
+// Tasks
+model Task {
+  id           String    @id @default(uuid())
+  tenantId     String
+  dealId       String?
+  assignedToId String?
+  createdById  String
+  title        String
+  description  String?
+  priority     String    @default("medium") // low, medium, high, urgent
+  status       String    @default("pending") // pending, in_progress, completed, cancelled
+  dueDate      DateTime?
+  completedAt  DateTime?
+  tags         String[]
+  customData   Json?     // Custom fields data
+  createdAt    DateTime  @default(now())
+  updatedAt    DateTime  @updatedAt
+
+  tenant     Tenant @relation(fields: [tenantId], references: [id], onDelete: Cascade)
+  deal       Deal?  @relation(fields: [dealId], references: [id], onDelete: SetNull)
+  assignedTo User?  @relation("AssignedTasks", fields: [assignedToId], references: [id], onDelete: SetNull)
+  createdBy  User   @relation("CreatedTasks", fields: [createdById], references: [id])
+
+  @@index([tenantId])
+  @@index([status])
+  @@index([assignedToId])
+  @@index([dueDate])
+}
+
+// Custom Fields Definition
+model CustomField {
+  id          String   @id @default(uuid())
+  tenantId    String
+  entityType  String   // contact, company, deal, task
+  fieldName   String
+  fieldLabel  String
+  fieldType   String   // text, number, date, select, multiselect, checkbox, textarea
+  options     Json?    // For select/multiselect types
+  isRequired  Boolean  @default(false)
+  isActive    Boolean  @default(true)
+  order       Int      @default(0)
+  createdAt   DateTime @default(now())
+  updatedAt   DateTime @updatedAt
+
+  tenant Tenant @relation(fields: [tenantId], references: [id], onDelete: Cascade)
+
+  @@unique([tenantId, entityType, fieldName])
+  @@index([tenantId])
+}
+
+// Workflow Automation
+model Workflow {
+  id          String   @id @default(uuid())
+  tenantId    String
+  createdById String
+  name        String
+  description String?
+  triggerType String   // deal_created, deal_stage_changed, task_completed, etc.
+  conditions  Json     // Conditions to evaluate
+  actions     Json     // Actions to execute (create_task, send_email, update_field, etc.)
+  isActive    Boolean  @default(true)
+  createdAt   DateTime @default(now())
+  updatedAt   DateTime @updatedAt
+
+  tenant    Tenant @relation(fields: [tenantId], references: [id], onDelete: Cascade)
+  createdBy User   @relation(fields: [createdById], references: [id])
+
+  @@index([tenantId])
+  @@index([triggerType])
+}
+
+// Activity Log
+model ActivityLog {
+  id          String   @id @default(uuid())
+  tenantId    String
+  userId      String?
+  entityType  String   // contact, company, deal, task, user
+  entityId    String
+  action      String   // created, updated, deleted, status_changed, etc.
+  changes     Json?    // What changed
+  metadata    Json?    // Additional context
+  ipAddress   String?
+  userAgent   String?
+  createdAt   DateTime @default(now())
+
+  tenant Tenant @relation(fields: [tenantId], references: [id], onDelete: Cascade)
+  user   User?  @relation(fields: [userId], references: [id], onDelete: SetNull)
+
+  @@index([tenantId])
+  @@index([entityType, entityId])
+  @@index([createdAt])
+}
+
+// Dashboards
+model Dashboard {
+  id          String   @id @default(uuid())
+  tenantId    String
+  name        String
+  description String?
+  widgets     Json     // Array of widget configurations
+  isDefault   Boolean  @default(false)
+  createdAt   DateTime @default(now())
+  updatedAt   DateTime @updatedAt
+
+  tenant Tenant @relation(fields: [tenantId], references: [id], onDelete: Cascade)
+
+  @@index([tenantId])
+}
