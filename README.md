@@ -86,6 +86,22 @@ The backend API will be available at http://localhost:3001
 - `npm run prisma:generate` - Generate Prisma client
 - `npm run prisma:migrate` - Run database migrations
 
+## Contributing
+
+We welcome contributions! Please see [CONTRIBUTING.md](CONTRIBUTING.md) for details.
+
+## Documentation
+
+- [API Documentation](docs/API.md)
+- [Architecture Overview](docs/ARCHITECTURE.md)
+- [Deployment Guide](docs/DEPLOYMENT.md)
+- [Testing Guide](docs/TESTING.md)
+- [Workflow Automation](docs/WORKFLOWS.md)
+
+## Support
+
+For support, please open an issue on GitHub.
+
 ## License
 
-MIT
+MIT - See [LICENSE](LICENSE) for details
